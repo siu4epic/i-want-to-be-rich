@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+    <title>收據記帳小幫手</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="記帳">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.js"></script>
+    <style>
+        *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+        html,body{overscroll-behavior:none;margin:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}
+        #app{min-height:100dvh}
+        .tab-pane{display:none}.tab-pane.active{display:block}
+        .nav-item{color:#9ca3af;transition:color .2s}.nav-item.active{color:#4f46e5}
+        .card{background:#fff;border-radius:1rem;padding:1rem;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+        .spinner{border:3px solid #e5e7eb;border-top-color:#4f46e5;border-radius:50%;width:2rem;height:2rem;animation:spin .8s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+        .fade-up{animation:fadeUp .3s ease}
+        .backdrop{background:rgba(0,0,0,.4);backdrop-filter:blur(4px)}
+        input,select,textarea{font-size:16px!important}
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+<div id="app" class="max-w-lg mx-auto flex flex-col">
+    <header class="bg-indigo-600 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-40" style="padding-top:env(safe-area-inset-top,0.75rem)">
+        <div>
+            <h1 class="text-lg font-bold tracking-tight">收據記帳</h1>
+            <p class="text-xs text-indigo-200" id="syncStatus">⏳ 連接中...</p>
+        </div>
+        <button id="btnSettings" class="p-2 rounded-full hover:bg-indigo-500 active:bg-indigo-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </button>
+    </header>
+    <main class="flex-1 overflow-y-auto pb-20" id="mainContent">
+        <section id="tab0" class="tab-pane active p-4 space-y-4">
+            <div class="flex items-center justify-center gap-4">
+                <button id="prevMonth" class="p-2 rounded-full bg-white shadow-sm active:bg-gray-100"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>
+                <span id="monthLabel" class="text-lg font-bold min-w-36 text-center"></span>
+                <button id="nextMonth" class="p-2 rounded-full bg-white shadow-sm active:bg-gray-100"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div class="card col-span-2"><p class="text-sm text-gray-500">本月總開支 (HK$)</p><p class="text-3xl font-bold text-indigo-600 mt-1" id="monthTotal">$0.00</p><p class="text-xs text-gray-400 mt-1" id="monthCount">0 筆</p></div>
+                <div class="card"><p class="text-sm text-gray-500">今日開支</p><p class="text-xl font-bold mt-1" id="todayTotal">$0.00</p></div>
+                <div class="card"><p class="text-sm text-gray-500">最高消費分類</p><p class="text-xl font-bold mt-1" id="topCategory">—</p></div>
+            </div>
+            <div class="card"><h3 class="text-sm font-semibold text-gray-600 mb-3">近 6 個月支出趨勢</h3><div class="relative h-48"><canvas id="trendChart"></canvas></div></div>
+            <div class="card"><h3 class="text-sm font-semibold text-gray-600 mb-3">本月分類佔比</h3><div class="relative h-48"><canvas id="pieChart"></canvas></div><div id="pieLegend" class="mt-2 text-xs text-center text-gray-500">—</div></div>
+            <div class="card">
+                <div class="flex items-center justify-between mb-3"><h3 class="text-sm font-semibold text-gray-600">最近消費紀錄</h3><button class="text-xs text-indigo-600 font-semibold" id="btnViewAll">睇晒全部 →</button></div>
+                <div id="recentRecords"><p class="text-sm text-gray-400 text-center py-6">暫無紀錄</p></div>
+            </div>
+        </section>
+        <section id="tab1" class="tab-pane p-4 space-y-4">
+            <div class="flex bg-gray-200 rounded-xl p-1">
+                <button class="mode-btn flex-1 py-2.5 text-sm rounded-lg font-semibold bg-white shadow" data-mode="ai">📸 影相 AI 辨識</button>
+                <button class="mode-btn flex-1 py-2.5 text-sm rounded-lg font-semibold text-gray-500" data-mode="manual">✏️ 手動 / TSV</button>
+            </div>
+            <div id="aiSection" class="space-y-4">
+                <div class="card">
+                    <div class="flex items-center gap-2 mb-3"><span class="text-sm font-semibold text-gray-600">拍攝或上傳收據</span><span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full" id="aiBadge">Groq AI</span></div>
+                    <input type="file" id="fileInput" accept="image/*" capture="environment" class="hidden">
+                    <div id="photoArea" class="text-center">
+                        <button id="btnCapture" class="w-full py-8 bg-indigo-50 rounded-xl border-2 border-dashed border-indigo-300 text-indigo-600 active:bg-indigo-100"><span class="text-3xl block mb-2">📷</span><span class="text-sm font-semibold">撳呢度影收據 / 揀相片</span></button>
+                    </div>
+                    <div id="previewArea" class="hidden text-center">
+                        <img id="previewImg" class="max-h-56 mx-auto rounded-xl shadow mb-3">
+                        <button id="btnRetake" class="text-sm text-gray-500 underline mb-3">撳一下重新影過 / 換相</button><br>
+                        <button id="btnAnalyze" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-semibold active:bg-indigo-700">🤖 AI 辨識收據</button>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-3 text-center">會自動辨識加一服務費、折扣同實付金額</p>
+                </div>
+            </div>
+            <div id="manualSection" class="hidden space-y-4">
+                <div class="card">
+                    <h3 class="text-sm font-semibold text-gray-600 mb-2">貼上 Poe Bot TSV</h3>
+                    <p class="text-xs text-gray-400 mb-2">日期 / 商戶 / 金額 / 分類 / 備註</p>
+                    <textarea id="tsvInput" rows="4" class="w-full border border-gray-200 rounded-xl p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="每行一筆，用 Tab 分隔"></textarea>
+                    <button id="btnParseTsv" class="w-full mt-2 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold active:bg-indigo-700">一鍵解析並匯入</button>
+                </div>
+                <button id="btnManualAdd" class="w-full py-3 bg-white rounded-xl shadow-sm text-sm font-semibold text-indigo-600 active:bg-gray-50 border border-indigo-200">➕ 手動新增一筆</button>
+            </div>
+            <div id="confirmSection" class="hidden space-y-4 fade-up">
+                <div class="card space-y-3">
+                    <div class="flex items-center justify-between"><h3 class="text-sm font-semibold text-gray-600" id="confirmTitle">確認開支明細</h3><button id="btnCancelConfirm" class="text-xs text-gray-500 underline">取消</button></div>
+                    <div><label class="text-xs text-gray-500">日期</label><input type="date" id="cfDate" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1"></div>
+                    <div><label class="text-xs text-gray-500">實付金額 (HK$)</label><input type="number" step="0.01" inputmode="decimal" id="cfAmount" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1" placeholder="0.00"></div>
+                    <div><label class="text-xs text-gray-500">商戶 / 地方</label><input type="text" id="cfMerchant" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1" placeholder="例如：麥當勞"></div>
+                    <div><label class="text-xs text-gray-500">分類</label><select id="cfCategory" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1"></select></div>
+                    <div><label class="text-xs text-gray-500">備註 / 項目摘要</label><input type="text" id="cfNotes" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1" placeholder="可留空"></div>
+                    <button id="btnSave" class="w-full py-3 bg-green-600 text-white rounded-xl font-semibold active:bg-green-700 text-base">💾 儲存紀錄</button>
+                </div>
+            </div>
+        </section>
+        <section id="tab2" class="tab-pane p-4 space-y-3">
+            <div class="flex gap-2">
+                <input id="searchInput" type="text" class="flex-1 px-3 py-2.5 bg-white rounded-xl shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="🔍 搜尋商戶、備註...">
+                <select id="filterCat" class="px-3 py-2.5 bg-white rounded-xl shadow-sm text-sm focus:outline-none"><option value="">全部</option></select>
+            </div>
+            <div id="recordsList" class="space-y-2"></div>
+            <div class="card flex items-center justify-between">
+                <div><p class="text-sm text-gray-500" id="recCount">顯示 0 筆</p><p class="text-lg font-bold" id="recTotal">合計 $0.00</p></div>
+                <div class="flex gap-2">
+                    <button id="btnImportCsv" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold">📥 匯入</button>
+                    <button id="btnExportCsv" class="px-3 py-2 bg-green-600 text-white rounded-lg text-xs font-semibold">📤 匯出</button>
+                </div>
+            </div>
+        </section>
+        <section id="tab3" class="tab-pane p-4 space-y-4">
+            <div class="card">
+                <h3 class="text-sm font-semibold text-gray-600 mb-1">🤖 AI 消費小總結</h3>
+                <p class="text-xs text-gray-400 mb-3">用廣東話幫你睇數、捉異常開支</p>
+                <button id="btnAiSummary" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-semibold active:bg-indigo-700">AI 幫我分析本月消費</button>
+                <div id="aiResult" class="hidden mt-4 p-4 bg-indigo-50 rounded-xl text-sm leading-relaxed whitespace-pre-wrap"></div>
+            </div>
+            <div class="card"><h3 class="text-sm font-semibold text-gray-600 mb-3">本月分類金額排行</h3><div id="catRanking"><p class="text-sm text-gray-400 text-center py-4">—</p></div></div>
+        </section>
+    </main>
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40" style="padding-bottom:env(safe-area-inset-bottom,0.5rem)">
+        <div class="max-w-lg mx-auto grid grid-cols-4">
+            <button class="nav-item active flex flex-col items-center py-2" data-tab="0"><span class="text-lg">📊</span><span class="text-xs mt-0.5">總覽</span></button>
+            <button class="nav-item flex flex-col items-center py-2" data-tab="1"><span class="text-lg">📸</span><span class="text-xs mt-0.5">記帳</span></button>
+            <button class="nav-item flex flex-col items-center py-2" data-tab="2"><span class="text-lg">📋</span><span class="text-xs mt-0.5">紀錄</span></button>
+            <button class="nav-item flex flex-col items-center py-2" data-tab="3"><span class="text-lg">📈</span><span class="text-xs mt-0.5">分析</span></button>
+        </div>
+    </nav>
+</div>
+<div id="settingsModal" class="fixed inset-0 z-50 hidden">
+    <div class="backdrop absolute inset-0" id="settingsBg"></div>
+    <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl p-6 max-w-lg mx-auto fade-up" style="max-height:85vh;overflow-y:auto">
+        <h2 class="text-lg font-bold mb-4">⚙️ AI 及同步設定</h2>
+        <div class="space-y-4">
+            <div><label class="text-sm font-semibold text-gray-700">AI 服務商</label>
+                <select id="setProvider" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1">
+                    <option value="groq">Groq（推薦，免費快速）</option>
+                    <option value="openrouter">OpenRouter</option>
+                </select></div>
+            <div><label class="text-sm font-semibold text-gray-700">API Key</label>
+                <input type="password" id="setApiKey" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1" placeholder="gsk_... 或 sk-or-...">
+                <p class="text-xs text-gray-400 mt-1">Key 只儲存喺你部手機瀏覽器，唔會上傳</p></div>
+            <div><label class="text-sm font-semibold text-gray-700">視覺模型 (影相辨識)</label>
+                <input type="text" id="setVisionModel" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1"></div>
+            <div><label class="text-sm font-semibold text-gray-700">文字模型 (分析用)</label>
+                <input type="text" id="setTextModel" class="w-full border border-gray-200 rounded-lg p-2.5 text-sm mt-1"></div>
+            <hr>
+            <div><label class="text-sm font-semibold text-gray-700">Firebase 狀態</label><p class="text-sm mt-1" id="fbStatus">檢查中...</p></div>
+            <div><label class="text-sm font-semibold text-gray-700">Groq 免費額度提示</label><p class="text-xs text-gray-400 mt-1">每個模型每日 100 次、每分鐘 10 次。視覺同文字模型分開計。</p></div>
+        </div>
+        <div class="flex gap-3 mt-6">
+            <button id="btnSetCancel" class="flex-1 py-2.5 border border-gray-300 rounded-xl text-sm font-semibold">取消</button>
+            <button id="btnSetSave" class="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold">儲存設定</button>
+        </div>
+    </div>
+</div>
+<div id="deleteModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="backdrop absolute inset-0" id="delBg"></div>
+    <div class="bg-white rounded-2xl p-6 w-full max-w-sm relative z-10 fade-up">
+        <h3 class="font-bold text-lg mb-2">確定刪除呢筆紀錄？</h3>
+        <p class="text-sm text-gray-500 mb-4">刪除後唔可以復原。</p>
+        <div class="flex gap-3">
+            <button id="btnDelCancel" class="flex-1 py-2.5 border border-gray-300 rounded-xl text-sm font-semibold">取消</button>
+            <button id="btnDelConfirm" class="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold">確定刪除</button>
+        </div>
+    </div>
+</div>
+<div id="importModal" class="fixed inset-0 z-50 hidden">
+    <div class="backdrop absolute inset-0" id="impBg"></div>
+    <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl p-6 max-w-lg mx-auto fade-up">
+        <h2 class="text-lg font-bold mb-3">📥 匯入 CSV</h2>
+        <p class="text-xs text-gray-400 mb-3">選擇之前匯出嘅 CSV 檔案（格式：日期,商戶,金額,分類,備註）</p>
+        <input type="file" id="csvFileInput" accept=".csv" class="w-full text-sm mb-3">
+        <div class="flex gap-3">
+            <button id="btnImpCancel" class="flex-1 py-2.5 border border-gray-300 rounded-xl text-sm font-semibold">取消</button>
+            <button id="btnImpConfirm" class="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold">匯入</button>
+        </div>
+    </div>
+</div>
+<div id="loadingOverlay" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+    <div class="backdrop absolute inset-0"></div>
+    <div class="bg-white rounded-2xl p-6 flex flex-col items-center relative z-10"><div class="spinner mb-3"></div><p class="text-sm text-gray-600" id="loadingText">處理中...</p></div>
+</div>
+<div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-800 text-white px-4 py-2.5 rounded-xl text-sm shadow-lg hidden transition-opacity duration-300 max-w-xs text-center"></div>
+<script type="module">
+import{initializeApp}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import{getFirestore,collection,addDoc,deleteDoc,doc,updateDoc,onSnapshot,query,orderBy}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+const firebaseConfig={apiKey:"AIzaSyBNCk2sLMCINfzvpnfMz89-ewTw3MoNuq8",authDomain:"iwantmoney-b8650.firebaseapp.com",projectId:"iwantmoney-b8650",storageBucket:"iwantmoney-b8650.firebasestorage.app",messagingSenderId:"617724778358",appId:"1:617724778358:web:f4d4c4ba1da1802487cc57"};
+let db;
+try{const fbApp=initializeApp(firebaseConfig);db=getFirestore(fbApp);$('syncStatus').textContent='✅ Firebase 已連接';$('fbStatus').textContent='✅ 已連接 — iwantmoney-b8650'}catch(e){$('syncStatus').textContent='❌ Firebase 連接失敗';$('fbStatus').textContent='❌ '+e.message}
+const CATS=[{v:'餐飲',e:'🍽️',c:'#ef4444'},{v:'交通',e:'🚌',c:'#f97316'},{v:'購物',e:'🛍️',c:'#eab308'},{v:'日用品',e:'🏠',c:'#22c55e'},{v:'娛樂',e:'🎮',c:'#06b6d4'},{v:'醫療',e:'💊',c:'#8b5cf6'},{v:'住屋',e:'🏡',c:'#ec4899'},{v:'教育',e:'📚',c:'#14b8a6'},{v:'其他',e:'💰',c:'#6b7280'}];
+const GROQ={vision:'meta-llama/llama-4-scout-17b-16e-instruct',text:'meta-llama/llama-4-scout-17b-16e-instruct',url:'https://api.groq.com/openai/v1/chat/completions'};
+const OR={vision:'qwen/qwen2.5-vl-72b-instruct:free',text:'deepseek/deepseek-chat-v3-0324:free',url:'https://openrouter.ai/api/v1/chat/completions'};
+let records=[],viewDate=new Date(),currentTab=0,deleteId=null,editingId=null,capturedB64=null,trendC=null,pieC=null;
+function $(id){return document.getElementById(id)}
+function $$(s){return document.querySelectorAll(s)}
+function mKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function mLabel(d){return d.getFullYear()+'年'+(d.getMonth()+1)+'月'}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fmt(n){return'\$'+Number(n||0).toFixed(2)}
+function ci(name){return CATS.find(c=>c.v===name)||{v:name,e:'💰',c:'#6b7280'}}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hidden');t.style.opacity='1';setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.classList.add('hidden'),300)},2500)}
+function showLoad(t){$('loadingText').textContent=t||'處理中...';$('loadingOverlay').classList.remove('hidden')}
+function hideLoad(){$('loadingOverlay').classList.add('hidden')}
+function getSetting(){return{provider:localStorage.getItem('ai_provider')||'groq',apiKey:localStorage.getItem('ai_apikey')||'',vm:localStorage.getItem('ai_vm')||'',tm:localStorage.getItem('ai_tm')||''}}
+function getModels(){const s=getSetting(),d=s.provider==='groq'?GROQ:OR;return{provider:s.provider,apiKey:s.apiKey,vm:s.vm||d.vision,tm:s.tm||d.text,url:d.url}}
+async function addRec(r){if(!db){toast('❌ Firebase 未連接');return}r.timestamp=Date.now();await addDoc(collection(db,'expenses'),r)}
+async function delRec(id){if(!db)return;await deleteDoc(doc(db,'expenses',id))}
+async function updRec(id,d){if(!db)return;await updateDoc(doc(db,'expenses',id),d)}
+function startSync(){if(!db)return;const q2=query(collection(db,'expenses'),orderBy('timestamp','desc'));onSnapshot(q2,snap=>{records=snap.docs.map(d=>({id:d.id,...d.data()}));updateAll();$('syncStatus').textContent='✅ 已同步 · '+records.length+' 筆'},err=>{console.error(err);$('syncStatus').textContent='⚠️ 同步出錯';if(err.message&&err.message.includes('index')){const link=err.message.match(/https:\/\/[^\s]+/);if(link)$('syncStatus').innerHTML='⚠️ 需要索引 — <a href="'+link[0]+'" target="_blank" class="underline">撳呢度建立</a>'}})}
+function updateAll(){updateDash();updateRecList();updateAnalysis()}
+function updateDash(){const mk=mKey(viewDate),mr=records.filter(r=>r.date&&r.date.startsWith(mk)),total=mr.reduce((s,r)=>s+(Number(r.amount)||0),0);$('monthLabel').textContent=mLabel(viewDate);$('monthTotal').textContent=fmt(total);$('monthCount').textContent=mr.length+' 筆';const td=today(),tr=records.filter(r=>r.date===td);$('todayTotal').textContent=fmt(tr.reduce((s,r)=>s+(Number(r.amount)||0),0));const ct={};mr.forEach(r=>{const c=r.category||'其他';ct[c]=(ct[c]||0)+(Number(r.amount)||0)});const sorted=Object.entries(ct).sort((a,b)=>b[1]-a[1]);$('topCategory').textContent=sorted.length?ci(sorted[0][0]).e+' '+sorted[0][0]:'—';const rc=mr.slice(0,5);$('recentRecords').innerHTML=rc.length?rc.map(r=>'<div class="flex items-center justify-between py-2 border-b border-gray-50 last:border-0"><div class="flex items-center gap-3"><span class="text-lg">'+ci(r.category).e+'</span><div><p class="text-sm font-semibold">'+(r.merchant||'未知')+'</p><p class="text-xs text-gray-400">'+r.date+' · '+(r.category||'其他')+'</p></div></div><span class="font-bold text-sm">'+fmt(r.amount)+'</span></div>').join(''):'<p class="text-sm text-gray-400 text-center py-6">暫無紀錄</p>';renderTrend();renderPie(ct)}
+function renderTrend(){const labels=[],data=[];for(let i=5;i>=0;i--){const d=new Date(viewDate.getFullYear(),viewDate.getMonth()-i,1);labels.push((d.getMonth()+1)+'月');data.push(records.filter(r=>r.date&&r.date.startsWith(mKey(d))).reduce((s,r)=>s+(Number(r.amount)||0),0))}if(trendC)trendC.destroy();trendC=new Chart($('trendChart').getContext('2d'),{type:'bar',data:{labels,datasets:[{data,backgroundColor:'#818cf8',borderRadius:6,maxBarThickness:36}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{callback:v=>'\$'+v}},x:{grid:{display:false}}}}})}
+function renderPie(ct){const entries=Object.entries(ct).sort((a,b)=>b[1]-a[1]);if(!entries.length){if(pieC)pieC.destroy();pieC=null;$('pieLegend').textContent='—';return}const total=entries.reduce((s,e)=>s+e[1],0);if(pieC)pieC.destroy();pieC=new Chart($('pieChart').getContext('2d'),{type:'doughnut',data:{labels:entries.map(e=>e[0]),datasets:[{data:entries.map(e=>e[1]),backgroundColor:entries.map(e=>ci(e[0]).c),borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.label+': '+fmt(c.raw)+' ('+(c.raw/total*100).toFixed(1)+'%)'}}}}});$('pieLegend').innerHTML=entries.map(e=>'<span class="inline-flex items-center gap-1 mx-1"><span style="color:'+ci(e[0]).c+'">'+ci(e[0]).e+'</span>'+e[0]+' '+fmt(e[1])+'</span>').join('')}
+function updateRecList(){const search=$('searchInput').value.toLowerCase(),fcat=$('filterCat').value;let f=records;if(search)f=f.filter(r=>(r.merchant||'').toLowerCase().includes(search)||(r.notes||'').toLowerCase().includes(search)||(r.date||'').includes(search));if(fcat)f=f.filter(r=>r.category===fcat);const total=f.reduce((s,r)=>s+(Number(r.amount)||0),0);$('recCount').textContent='顯示 '+f.length+' 筆';$('recTotal').textContent='合計 '+fmt(total);if(!f.length){$('recordsList').innerHTML='<p class="text-sm text-gray-400 text-center py-8">冇搵到紀錄</p>';return}$('recordsList').innerHTML=f.map(r=>{const c=ci(r.category);return'<div class="card flex items-center justify-between cursor-pointer active:scale-95 transition-transform" data-id="'+r.id+'"><div class="flex items-center gap-3 flex-1 min-w-0"><span class="text-2xl flex-shrink-0">'+c.e+'</span><div class="min-w-0"><p class="text-sm font-semibold truncate">'+(r.merchant||'未知')+'</p><p class="text-xs text-gray-400 truncate">'+r.date+' · '+(r.category||'其他')+(r.notes?' · '+r.notes:'')+'</p></div></div><div class="flex items-center gap-2 flex-shrink-0 ml-2"><span class="font-bold text-sm">'+fmt(r.amount)+'</span><button class="btn-del p-1.5 text-gray-300 hover:text-red-500" data-id="'+r.id+'"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></div></div>'}).join('');$('recordsList').querySelectorAll('.btn-del').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteId=b.dataset.id;$('deleteModal').classList.remove('hidden')}));$('recordsList').querySelectorAll('[data-id]').forEach(el=>{el.addEventListener('click',()=>{const r=records.find(x=>x.id===el.dataset.id);if(r)startEdit(r)})})}
+function updateAnalysis(){const mk=mKey(viewDate),mr=records.filter(r=>r.date&&r.date.startsWith(mk)),ct={};mr.forEach(r=>{const c=r.category||'其他';ct[c]=(ct[c]||0)+(Number(r.amount)||0)});const sorted=Object.entries(ct).sort((a,b)=>b[1]-a[1]),total=sorted.reduce((s,e)=>s+e[1],0);if(!sorted.length){$('catRanking').innerHTML='<p class="text-sm text-gray-400 text-center py-4">—</p>';return}$('catRanking').innerHTML=sorted.map(([cat,amt])=>{const c=ci(cat),pct=total?(amt/total*100).toFixed(1):0;return'<div class="flex items-center gap-3 mb-3"><span class="text-lg w-8 text-center">'+c.e+'</span><div class="flex-1"><div class="flex justify-between text-sm mb-1"><span class="font-semibold">'+cat+'</span><span>'+fmt(amt)+' ('+pct+'%)</span></div><div class="h-2 bg-gray-100 rounded-full overflow-hidden"><div class="h-full rounded-full" style="width:'+pct+'%;background:'+c.c+'"></div></div></div></div>'}).join('')}
+function switchTab(i){currentTab=i;$$('.tab-pane').forEach((t,j)=>t.classList.toggle('active',j===i));$$('.nav-item').forEach((b,j)=>b.classList.toggle('active',j===i));$('mainContent').scrollTop=0}
+function compress(file,max){max=max||1024;return new Promise(res=>{const rd=new FileReader();rd.onload=e=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');let w=img.width,h=img.height;if(w>max||h>max){if(w>h){h=h*max/w;w=max}else{w=w*max/h;h=max}}c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res(c.toDataURL('image/jpeg',0.7))};img.src=e.target.result};rd.readAsDataURL(file)})}
+async function callAI(messages,vision){const m=getModels();if(!m.apiKey){toast('⚠️ 請先喺設定填入 API Key');throw new Error('No key')}const headers={'Content-Type':'application/json','Authorization':'Bearer '+m.apiKey};if(m.provider==='openrouter')headers['HTTP-Referer']=location.href;const resp=await fetch(m.url,{method:'POST',headers,body:JSON.stringify({model:vision?m.vm:m.tm,messages,temperature:0.3,max_tokens:1500})});if(!resp.ok)throw new Error('API '+resp.status+': '+(await resp.text()).slice(0,200));const data=await resp.json();return(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||''}
+async function ocrReceipt(b64){const prompt='你係一個收據辨識助手。請分析呢張收據圖片，提取以下資料並只用 JSON 回覆。\n\n注意：\n- 如果有加一服務費(10% service charge)，計入實付金額\n- 如果有折扣，用折後實付金額\n- 金額只需數字，唔使 \$ 符號\n- 分類從以下選：餐飲、交通、購物、日用品、娛樂、醫療、住屋、教育、其他\n- 日期格式 YYYY-MM-DD\n\n只回覆 JSON：\n{"date":"YYYY-MM-DD","amount":123.45,"merchant":"商戶名","category":"分類","notes":"簡短備註"}';return await callAI([{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:b64}}]}],true)}
+async function aiSummary(){const mk=mKey(viewDate),mr=records.filter(r=>r.date&&r.date.startsWith(mk));if(!mr.length)return'呢個月暫時冇紀錄 😅';const total=mr.reduce((s,r)=>s+(Number(r.amount)||0),0),lines=mr.map(r=>r.date+' | '+r.merchant+' | \$'+r.amount+' | '+r.category+' | '+(r.notes||'')).join('\n');return await callAI([{role:'user',content:'你係財務分析助手，用輕鬆廣東話回答。\n\n'+mLabel(viewDate)+' 消費紀錄（'+mr.length+' 筆，合計 \$'+total.toFixed(2)+'）：\n'+lines+'\n\n請分析：1) 整體消費 2) 異常開支 3) 慳錢建議\n簡潔有趣，唔好太長。'}],false)}
+function parseJson(t){const c=t.replace(/```json?\s*/g,'').replace(/```/g,'').trim(),m=c.match(/\{[\s\S]*?\}/);if(m)try{return JSON.parse(m[0])}catch(e){}try{return JSON.parse(c)}catch(e){}return null}
+function parseTSV(t){return t.trim().split('\n').filter(l=>l.trim()).map(line=>{const p=line.split('\t').map(s=>s.trim());if(p.length>=3)return{date:p[0]||today(),merchant:p[1]||'',amount:parseFloat(p[2])||0,category:p[3]||'其他',notes:p[4]||''};return null}).filter(Boolean)}
+function exportCSV(){if(!records.length){toast('冇紀錄可匯出');return}const h='日期,商戶,金額,分類,備註',rows=records.map(r=>r.date+',"'+(r.merchant||'').replace(/"/g,'""')+'",'+r.amount+',"'+(r.category||'').replace(/"/g,'""')+'","'+(r.notes||'').replace(/"/g,'""')+'"');const blob=new Blob(['\uFEFF'+h+'\n'+rows.join('\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='記帳_'+today()+'.csv';a.click();toast('✅ CSV 已匯出')}
+async function importCSV(file){return new Promise((res,rej)=>{const rd=new FileReader();rd.onload=async e=>{try{const lines=e.target.result.trim().split('\n');if(lines.length<2){rej('CSV 冇資料');return}let n=0;for(let i=1;i<lines.length;i++){const parts=[];let cur='',inQ=false;for(const ch of lines[i]){if(ch==='"')inQ=!inQ;else if(ch===','&&!inQ){parts.push(cur);cur=''}else cur+=ch}parts.push(cur);if(parts.length>=3){await addRec({date:(parts[0]||'').trim()||today(),merchant:(parts[1]||'').trim()||'',amount:parseFloat(parts[2])||0,category:(parts[3]||'').trim()||'其他',notes:(parts[4]||'').trim()||''});n++}}res(n)}catch(err){rej(err.message)}};rd.readAsText(file)})}
+function showConfirm(d){d=d||{};editingId=d._editId||null;$('cfDate').value=d.date||today();$('cfAmount').value=d.amount||'';$('cfMerchant').value=d.merchant||'';$('cfCategory').value=CATS.some(c=>c.v===d.category)?d.category:'其他';$('cfNotes').value=d.notes||'';$('confirmTitle').textContent=editingId?'編輯紀錄':'確認開支明細';$('btnSave').textContent=editingId?'💾 更新紀錄':'💾 儲存紀錄';$('confirmSection').classList.remove('hidden');$('confirmSection').scrollIntoView({behavior:'smooth'})}
+function hideConfirm(){$('confirmSection').classList.add('hidden');editingId=null}
+function startEdit(r){editingId=r.id;switchTab(1);setTimeout(()=>showConfirm({date:r.date,amount:r.amount,merchant:r.merchant,category:r.category,notes:r.notes,_editId:r.id}),100)}
+function openSet(){const s=getSetting(),d=s.provider==='groq'?GROQ:OR;$('setProvider').value=s.provider;$('setApiKey').value=s.apiKey;$('setVisionModel').value=s.vm||d.vision;$('setTextModel').value=s.tm||d.text;$('settingsModal').classList.remove('hidden')}
+function closeSet(){$('settingsModal').classList.add('hidden')}
+function saveSet(){localStorage.setItem('ai_provider',$('setProvider').value);localStorage.setItem('ai_apikey',$('setApiKey').value);localStorage.setItem('ai_vm',$('setVisionModel').value);localStorage.setItem('ai_tm',$('setTextModel').value);$('aiBadge').textContent=getSetting().provider==='groq'?'Groq AI':'OpenRouter AI';closeSet();toast('✅ 設定已儲存')}
+function genIcon(){const c=document.createElement('canvas');c.width=180;c.height=180;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,180,180);g.addColorStop(0,'#6366f1');g.addColorStop(1,'#4338ca');x.fillStyle=g;x.fillRect(0,0,180,180);x.fillStyle='#fff';x.font='bold 90px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('\$',90,90);const lk=document.createElement('link');lk.rel='apple-touch-icon';lk.href=c.toDataURL('image/png');document.head.appendChild(lk)}
+function populateCats(){const opts=CATS.map(c=>'<option value="'+c.v+'">'+c.e+' '+c.v+'</option>').join('');$('cfCategory').innerHTML=opts;$('filterCat').innerHTML='<option value="">全部</option>'+opts}
+function initEvents(){$$('.nav-item').forEach(b=>b.addEventListener('click',()=>switchTab(+b.dataset.tab)));$('btnViewAll').addEventListener('click',()=>switchTab(2));$('prevMonth').addEventListener('click',()=>{viewDate=new Date(viewDate.getFullYear(),viewDate.getMonth()-1,1);updateDash();updateAnalysis()});$('nextMonth').addEventListener('click',()=>{viewDate=new Date(viewDate.getFullYear(),viewDate.getMonth()+1,1);updateDash();updateAnalysis()});$$('.mode-btn').forEach(b=>b.addEventListener('click',()=>{$$('.mode-btn').forEach(x=>{x.classList.remove('bg-white','shadow');x.classList.add('text-gray-500')});b.classList.add('bg-white','shadow');b.classList.remove('text-gray-500');$('aiSection').classList.toggle('hidden',b.dataset.mode!=='ai');$('manualSection').classList.toggle('hidden',b.dataset.mode!=='manual');hideConfirm()}));$('btnCapture').addEventListener('click',()=>$('fileInput').click());$('btnRetake').addEventListener('click',()=>{capturedB64=null;$('previewArea').classList.add('hidden');$('photoArea').classList.remove('hidden');hideConfirm()});$('fileInput').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;showLoad('壓縮圖片中...');try{capturedB64=await compress(f);$('previewImg').src=capturedB64;$('photoArea').classList.add('hidden');$('previewArea').classList.remove('hidden')}catch(err){toast('❌ 圖片處理失敗')}hideLoad();$('fileInput').value=''});$('btnAnalyze').addEventListener('click',async()=>{if(!capturedB64)return;showLoad('AI 辨識收據中...');try{const res=await ocrReceipt(capturedB64),json=parseJson(res);if(json){showConfirm(json);toast('✅ 辨識完成，請確認')}else{toast('⚠️ AI 無法辨識，請手動輸入');showConfirm({date:today()})}}catch(err){toast('❌ '+err.message)}hideLoad()});$('btnParseTsv').addEventListener('click',async()=>{const t=$('tsvInput').value.trim();if(!t){toast('請先貼上 TSV');return}const parsed=parseTSV(t);if(!parsed.length){toast('⚠️ 解析唔到');return}showLoad('匯入 '+parsed.length+' 筆...');try{for(const r of parsed)await addRec(r);$('tsvInput').value='';toast('✅ 匯入 '+parsed.length+' 筆')}catch(err){toast('❌ '+err.message)}hideLoad()});$('btnManualAdd').addEventListener('click',()=>showConfirm({date:today()}));$('btnSave').addEventListener('click',async()=>{const amt=parseFloat($('cfAmount').value);if(!amt||amt<=0){toast('⚠️ 請輸入金額');return}const rec={date:$('cfDate').value||today(),amount:amt,merchant:$('cfMerchant').value.trim(),category:$('cfCategory').value,notes:$('cfNotes').value.trim()};showLoad('儲存中...');try{if(editingId){await updRec(editingId,rec);toast('✅ 已更新');editingId=null;switchTab(2)}else{await addRec(rec);toast('✅ 已儲存')}hideConfirm();capturedB64=null;$('previewArea').classList.add('hidden');$('photoArea').classList.remove('hidden')}catch(err){toast('❌ '+err.message)}hideLoad()});$('btnCancelConfirm').addEventListener('click',hideConfirm);$('btnDelCancel').addEventListener('click',()=>$('deleteModal').classList.add('hidden'));$('delBg').addEventListener('click',()=>$('deleteModal').classList.add('hidden'));$('btnDelConfirm').addEventListener('click',async()=>{if(deleteId){try{await delRec(deleteId);toast('✅ 已刪除')}catch(e){toast('❌ 刪除失敗')}}$('deleteModal').classList.add('hidden');deleteId=null});$('btnSettings').addEventListener('click',openSet);$('btnSetCancel').addEventListener('click',closeSet);$('settingsBg').addEventListener('click',closeSet);$('btnSetSave').addEventListener('click',saveSet);$('setProvider').addEventListener('change',()=>{const d=$('setProvider').value==='groq'?GROQ:OR;$('setVisionModel').value=d.vision;$('setTextModel').value=d.text});$('searchInput').addEventListener('input',updateRecList);$('filterCat').addEventListener('change',updateRecList);$('btnExportCsv').addEventListener('click',exportCSV);$('btnImportCsv').addEventListener('click',()=>$('importModal').classList.remove('hidden'));$('btnImpCancel').addEventListener('click',()=>$('importModal').classList.add('hidden'));$('impBg').addEventListener('click',()=>$('importModal').classList.add('hidden'));$('btnImpConfirm').addEventListener('click',async()=>{const f=$('csvFileInput').files[0];if(!f){toast('請選擇 CSV');return}showLoad('匯入中...');try{const n=await importCSV(f);toast('✅ 匯入 '+n+' 筆');$('importModal').classList.add('hidden')}catch(err){toast('❌ '+err)}hideLoad()});$('btnAiSummary').addEventListener('click',async()=>{showLoad('AI 分析消費中...');try{const r=await aiSummary();$('aiResult').textContent=r;$('aiResult').classList.remove('hidden')}catch(err){toast('❌ '+err.message)}hideLoad()})}
+function regSW(){if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.log('SW:',e))}
+genIcon();populateCats();initEvents();$('aiBadge').textContent=getSetting().provider==='groq'?'Groq AI':'OpenRouter AI';startSync();regSW();if(!getSetting().apiKey)setTimeout(()=>toast('💡 請先撳右上⚙️設定 API Key'),1200);
+</script>
+</body>
+</html>

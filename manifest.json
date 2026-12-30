@@ -1,0 +1,11 @@
+{
+    "name": "收據記帳小幫手",
+    "short_name": "記帳",
+    "description": "影相即記帳，AI 自動辨識收據，兩部機即時同步",
+    "start_url": "./",
+    "display": "standalone",
+    "orientation": "portrait",
+    "theme_color": "#4f46e5",
+    "background_color": "#f9fafb",
+    "icons": []
+}
